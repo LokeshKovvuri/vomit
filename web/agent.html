@@ -29,6 +29,7 @@ button{cursor:pointer;padding:10px 15px;background:#1b2940;color:var(--fg)}butto
 video{width:100%;aspect-ratio:16/9;object-fit:contain;background:#080d19;border-radius:12px;border:1px solid var(--line);display:block;margin-top:14px}
 .panel h2{font-size:19px;letter-spacing:-.4px;margin:3px 0 18px}.panel .row button{width:100%}
 @media(max-width:760px){.grid{grid-template-columns:1fr}.panel .row button{width:auto;flex:1;min-width:132px}}
+.consent{display:flex;align-items:flex-start;gap:9px;font-size:13px;color:var(--fg);margin:15px 0}.consent input{width:20px;height:20px;min-height:20px;accent-color:var(--accent);flex-shrink:0}.consent input:focus-visible{outline:2px solid var(--accent2)}
 </style>
 </head>
 <body>
@@ -47,13 +48,15 @@ video{width:100%;aspect-ratio:16/9;object-fit:contain;background:#080d19;border-
         <button id="copy">Copy viewer link</button>
       </div>
       <div class="row">
-        <button id="start" class="primary">Start sharing</button>
+        <label class="consent"><input id="consent" type="checkbox">I own this screen or have permission to share it. I will keep the viewer link private.</label>
+        <button id="start" class="primary" disabled>Start sharing</button>
+        <button id="stop" disabled>Stop sharing</button>
         <div class="status" role="status" aria-live="polite">
           <span class="dot" id="dot"></span>
           <span id="status">idle</span>
         </div>
       </div>
-      <p class="note">Send the viewer link only to someone you trust. Use the browser's stop sharing control when finished.</p>
+      <p class="note">Send the viewer link only to someone you trust. Use Stop sharing or the browser's sharing control whenever you want to end the session.</p>
     </div>
 
     <div class="panel">
@@ -70,7 +73,8 @@ const $ = (id) => document.getElementById(id);
 const statusEl = $('status'), dotEl = $('dot'), toastEl = $('toast');
 
 const params = new URLSearchParams(location.search);
-const sessionId = params.get('session') || crypto.randomUUID().slice(0, 8);
+const requestedSession = params.get('session');
+const sessionId = requestedSession && /^[A-Za-z0-9_-]{1,128}$/.test(requestedSession) ? requestedSession : crypto.randomUUID().slice(0,8);
 $('sid').textContent = sessionId;
 document.title = 'vomit agent — ' + sessionId;
 
@@ -92,12 +96,33 @@ fetch('/config').then(r => r.json()).then(cfg => {
 
 $('copy').onclick = async () => {
   const url = `${location.origin}/viewer.html?session=${sessionId}`;
-  await navigator.clipboard.writeText(url);
-  toast('Viewer link copied');
+  try {
+    await navigator.clipboard.writeText(url);
+    toast('Viewer link copied');
+  } catch {
+    toast('Copy unavailable; share the session ID with your trusted viewer.');
+  }
 };
 
 const pc = new RTCPeerConnection({ iceServers });
-let ws, dataChannel, sharing = false;
+let ws, dataChannel, sharing = false, pending = false;
+const consent = $('consent');
+function updateButtons() {
+  $('start').disabled = sharing || pending || !consent.checked;
+  $('stop').disabled = !sharing;
+  consent.disabled = sharing || pending;
+}
+consent.onchange = updateButtons;
+updateButtons();
+$('stop').onclick = () => {
+  if (!sharing) return;
+  const local = $('preview').srcObject;
+  local?.getTracks().forEach(track => track.stop());
+  $('preview').srcObject = null;
+  ws?.close();
+  pc.close();
+  location.reload();
+};
 
 pc.ondatachannel = (e) => {
   dataChannel = e.channel;
@@ -119,7 +144,9 @@ pc.onconnectionstatechange = () => {
 };
 
 $('start').onclick = async () => {
-  if (sharing) return;
+  if (sharing || pending || !consent.checked) return;
+  pending=true;
+  updateButtons();
   try {
     const stream = await navigator.mediaDevices.getDisplayMedia({
       video: { frameRate: 30 }, audio: false
@@ -128,7 +155,8 @@ $('start').onclick = async () => {
     stream.getTracks().forEach(t => pc.addTrack(t, stream));
     stream.getVideoTracks()[0].onended = () => location.reload();
     sharing = true;
-    $('start').disabled = true;
+    pending = false;
+    updateButtons();
     $('start').textContent = 'Sharing…';
     setStatus('connecting…', 'wait');
 
@@ -154,7 +182,10 @@ $('start').onclick = async () => {
 
     ws.onclose = () => setStatus('signaling closed', 'err');
   } catch (err) {
-    setStatus('cancelled', 'err');
+    pending=false;
+    if (sharing) { $('stop').click(); return; }
+    updateButtons();
+    setStatus('Sharing not started', 'err');
     console.error(err);
   }
 };

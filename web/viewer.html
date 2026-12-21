@@ -32,6 +32,7 @@ input{background:#080d19;color:var(--fg);padding:10px 12px;width:100%;outline:no
 .video-wrap:has(.overlay.hidden) #screen{width:auto;max-width:100%;height:auto;aspect-ratio:auto;margin:auto}
 .overlay{position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at center,#22284e,#0b1423);border-radius:12px;color:var(--mut);padding:14px;text-align:center;font-size:14px}.overlay.hidden{display:none}.overlay .big{font-size:28px;color:var(--accent);margin-bottom:6px}
 @media(max-width:600px){.bar{grid-template-columns:1fr 1fr}.field{grid-column:1/-1}.stage-head{flex-wrap:wrap}.overlay .big{font-size:24px}.overlay{font-size:12px}.stage{margin-top:12px}#screen{max-height:none}}
+.consent{grid-column:1/-1;display:flex;align-items:flex-start;gap:9px;font-size:13px;color:var(--fg);padding:4px 0}.consent input{min-height:20px;width:20px;height:20px;accent-color:var(--accent);flex-shrink:0}
 </style>
 </head>
 <body><div class="wrap">
@@ -48,8 +49,9 @@ input{background:#080d19;color:var(--fg);padding:10px 12px;width:100%;outline:no
 <section class="heading"><div class="eyebrow">Session viewer</div><h1>Join a workspace.</h1><p class="summary">Enter the session ID shared by the device owner. Only connect with their permission.</p></section>
 <div class="bar panel">
   <div class="field"><label for="sid">Session ID</label><input id="sid" placeholder="Enter session ID" autocomplete="off" spellcheck="false" autocapitalize="off"></div>
-  <button id="connect" class="primary">Connect</button>
+  <button id="connect" class="primary" disabled>Connect</button>
   <button id="fullscreen" title="Fullscreen">Fullscreen</button>
+  <label class="consent"><input type="checkbox" id="permission">The device owner has given me permission to join this session.</label>
 </div>
 
 <div class="stage panel"><div class="stage-head"><h2>Remote screen</h2><span>Session display</span></div>
@@ -92,6 +94,8 @@ fetch('/config').then(r => r.json()).then(cfg => {
 
 const pc = new RTCPeerConnection({ iceServers });
 let ws, dc;
+const permission = $('permission');
+permission.onchange = () => { $('connect').disabled = !permission.checked || ws?.readyState === 0 || ws?.readyState === 1; };
 
 pc.ontrack = (e) => {
   video.srcObject = e.streams[0];
@@ -112,8 +116,10 @@ pc.onconnectionstatechange = () => {
 };
 
 $('connect').onclick = () => {
+  if (!permission.checked) return;
   const sessionId = $('sid').value.trim();
   if (!sessionId) { toast('Enter a session ID'); return; }
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(sessionId)) { toast('Use a valid session ID (letters, numbers, dash or underscore)'); return; }
   setStatus('connecting…', 'wait');
   $('connect').disabled = true;
 
@@ -133,7 +139,7 @@ $('connect').onclick = () => {
   };
   ws.onclose = () => {
     setStatus('closed', 'err');
-    $('connect').disabled = false;
+    $('connect').disabled = !permission.checked;
   };
 };
 
