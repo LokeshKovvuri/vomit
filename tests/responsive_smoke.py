@@ -25,7 +25,7 @@ with sync_playwright() as playwright:
         assert page.get_by_role("button", name="Start sharing").is_enabled()
         page.get_by_role("checkbox").uncheck()
         assert page.get_by_role("button", name="Start sharing").is_disabled()
-        assert len(page.locator("#sid").inner_text()) == 8
+        assert len(page.locator("#sid").inner_text()) == 36
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         assert page.get_by_role("link", name="vomit").is_visible()
         page.get_by_role("link", name="vomit").click()
@@ -38,7 +38,7 @@ with sync_playwright() as playwright:
         assert page.locator("#toast").inner_text() == "Enter a session ID"
         page.get_by_role("textbox",name="Session ID").fill("invalid&role=agent")
         page.get_by_role("button",name="Connect").click()
-        assert "valid session ID" in page.locator("#toast").inner_text()
+        assert "valid browser session ID" in page.locator("#toast").inner_text()
         page.goto(BASE + "/viewer.html?session=sample")
         assert page.locator("#sid").input_value() == "sample"
         assert not errors, errors

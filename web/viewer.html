@@ -46,17 +46,17 @@ input{background:#080d19;color:var(--fg);padding:10px 12px;width:100%;outline:no
   </div>
 </header>
 
-<section class="heading"><div class="eyebrow">Session viewer</div><h1>Join a workspace.</h1><p class="summary">Enter the session ID shared by the device owner. Only connect with their permission.</p></section>
+<section class="heading"><div class="eyebrow">Session viewer</div><h1>Join a workspace.</h1><p class="summary">Enter the temporary browser session ID shared by the device owner. This is view-only; connect only with their permission.</p></section>
 <div class="bar panel">
   <div class="field"><label for="sid">Session ID</label><input id="sid" placeholder="Enter session ID" autocomplete="off" spellcheck="false" autocapitalize="off"></div>
   <button id="connect" class="primary" disabled>Connect</button>
-  <button id="fullscreen" title="Fullscreen">Fullscreen</button>
+  <button id="fullscreen" title="Fullscreen">Fullscreen</button><button id="leave" disabled>Leave session</button>
   <label class="consent"><input type="checkbox" id="permission">The device owner has given me permission to join this session.</label>
 </div>
 
 <div class="stage panel"><div class="stage-head"><h2>Remote screen</h2><span>Session display</span></div>
   <div class="video-wrap">
-    <video id="screen" autoplay playsinline tabindex="0"></video>
+    <video id="screen" autoplay muted playsinline tabindex="0"></video>
     <div class="overlay" id="overlay">
       <div>
         <div class="big" aria-hidden="true">▣</div>
@@ -69,110 +69,63 @@ input{background:#080d19;color:var(--fg);padding:10px 12px;width:100%;outline:no
 <div class="toast" id="toast" role="status" aria-live="polite"></div></div>
 
 <script>
-const $ = (id) => document.getElementById(id);
-const video = $('screen'), statusEl = $('status'), dotEl = $('dot');
-const overlay = $('overlay'), toastEl = $('toast');
-
-const params = new URLSearchParams(location.search);
-if (params.get('session')) $('sid').value = params.get('session');
-
-function setStatus(text, kind) {
-  statusEl.textContent = text;
-  dotEl.className = 'dot' + (kind ? ' ' + kind : '');
+const $=id=>document.getElementById(id);
+const video=$('screen'),permission=$('permission'),overlay=$('overlay');
+let ws,pc,generation=0,connecting=false,queuedIce=[],connectionTimer;
+const hash=new URLSearchParams(location.hash.slice(1)),query=new URLSearchParams(location.search);
+$('sid').value=hash.get('session')||query.get('session')||'';
+function status(text,kind=''){$('status').textContent=text;$('dot').className='dot'+(kind?' '+kind:'');}
+function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').classList.remove('show'),2200);}
+function update(){$('connect').disabled=connecting||!permission.checked;$('leave').disabled=!connecting;$('sid').disabled=connecting;}
+function finish(text='Session ended',kind=''){
+  generation++;clearTimeout(connectionTimer);const oldPc=pc,oldWs=ws;pc=ws=null;connecting=false;queuedIce=[];
+  if(oldPc){oldPc.onconnectionstatechange=null;oldPc.close();}
+  if(oldWs){oldWs.onclose=null;oldWs.close();}
+  video.srcObject=null;overlay.classList.remove('hidden');permission.checked=false;status(text,kind);update();
 }
-function toast(msg) {
-  toastEl.textContent = msg;
-  toastEl.classList.add('show');
-  clearTimeout(toast._t);
-  toast._t = setTimeout(() => toastEl.classList.remove('show'), 1800);
-}
-
-let iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
-fetch('/config').then(r => r.json()).then(cfg => {
-  if (cfg.iceServers) iceServers = cfg.iceServers;
-}).catch(() => {});
-
-const pc = new RTCPeerConnection({ iceServers });
-let ws, dc;
-const permission = $('permission');
-permission.onchange = () => { $('connect').disabled = !permission.checked || ws?.readyState === 0 || ws?.readyState === 1; };
-
-pc.ontrack = (e) => {
-  video.srcObject = e.streams[0];
-  overlay.classList.add('hidden');
-  setStatus('live', 'live');
-  video.focus();
+permission.onchange=()=>{if(!permission.checked&&connecting)finish('Permission withdrawn');else update();};
+$('leave').onclick=()=>finish('You left the session');
+$('fullscreen').onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else video.requestFullscreen?.();};
+window.addEventListener('pagehide',()=>{pc?.close();ws?.close();});
+video.addEventListener('playing',()=>{if(connecting&&video.videoWidth>0){clearTimeout(connectionTimer);overlay.classList.add('hidden');status('Viewing live screen','live');}});
+const config=fetch('/config').then(r=>r.ok?r.json():{}).catch(()=>({}));
+$('connect').onclick=async()=>{
+  if(!permission.checked||connecting)return;
+  const room=$('sid').value.trim();
+  if(!room){toast('Enter a session ID');return;}
+  if(!/^web-[0-9a-f]{32}$/.test(room)){toast('Use a valid browser session ID provided by the screen owner');return;}
+  connecting=true;update();status('Connecting…','wait');
+  const attempt=++generation;
+  try{
+    const cfg=await config;
+    if(attempt!==generation)return;
+    pc=new RTCPeerConnection({iceServers:cfg.iceServers||[]});
+    pc.ontrack=e=>{video.srcObject=e.streams[0];status('Connecting media…','wait');video.play().catch(()=>status('Playback unavailable','err'));};
+    pc.onicecandidate=e=>{if(e.candidate&&ws?.readyState===1)ws.send(JSON.stringify({type:'ice',payload:e.candidate}));};
+    pc.onconnectionstatechange=()=>{
+      if(['failed','disconnected'].includes(pc?.connectionState))finish('Connection lost','err');
+    };
+    ws=new WebSocket((location.protocol==='https:'?'wss:':'ws:')+'//'+location.host+'/browser-session');
+    ws.onopen=()=>{ws.send(JSON.stringify({type:'join',role:'viewer',room}));status('Waiting for screen owner…','wait');connectionTimer=setTimeout(()=>{if(attempt===generation)finish('No screen owner joined; session ended','err');},300000);};
+    ws.onclose=()=>{if(attempt===generation)finish('Session ended or room unavailable','err');};
+    let queue=Promise.resolve();
+    ws.onmessage=ev=>{queue=queue.then(async()=>{
+      if(attempt!==generation)return;
+      const msg=JSON.parse(ev.data);
+      if(msg.type==='offer'){
+        clearTimeout(connectionTimer);connectionTimer=setTimeout(()=>{if(attempt===generation)finish('Media connection timed out','err');},30000);
+        await pc.setRemoteDescription(msg.payload);
+        for(const candidate of queuedIce)await pc.addIceCandidate(candidate);
+        queuedIce=[];
+        const answer=await pc.createAnswer();await pc.setLocalDescription(answer);
+        if(attempt===generation)ws.send(JSON.stringify({type:'answer',payload:pc.localDescription}));
+      }else if(msg.type==='ice'){
+        if(pc.remoteDescription)await pc.addIceCandidate(msg.payload);else queuedIce.push(msg.payload);
+      }
+    }).catch(()=>{if(attempt===generation)finish('Connection could not be established','err');});};
+  }catch{if(attempt===generation)finish('Connection unavailable','err');}
 };
-pc.onicecandidate = (e) => {
-  if (e.candidate && ws?.readyState === 1) {
-    ws.send(JSON.stringify({ type: 'ice', payload: e.candidate }));
-  }
-};
-pc.ondatachannel = (e) => { dc = e.channel; };
-pc.onconnectionstatechange = () => {
-  if (pc.connectionState === 'connected') setStatus('live', 'live');
-  if (pc.connectionState === 'failed') setStatus('failed', 'err');
-  if (pc.connectionState === 'disconnected') setStatus('disconnected', 'err');
-};
-
-$('connect').onclick = () => {
-  if (!permission.checked) return;
-  const sessionId = $('sid').value.trim();
-  if (!sessionId) { toast('Enter a session ID'); return; }
-  if (!/^[A-Za-z0-9_-]{1,128}$/.test(sessionId)) { toast('Use a valid session ID (letters, numbers, dash or underscore)'); return; }
-  setStatus('connecting…', 'wait');
-  $('connect').disabled = true;
-
-  const wsProto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  ws = new WebSocket(`${wsProto}//${location.host}/ws?session=${sessionId}&role=viewer`);
-  ws.onopen = () => setStatus('signaling…', 'wait');
-  ws.onmessage = async (ev) => {
-    const msg = JSON.parse(ev.data);
-    if (msg.type === 'offer') {
-      await pc.setRemoteDescription(msg.payload);
-      const answer = await pc.createAnswer();
-      await pc.setLocalDescription(answer);
-      ws.send(JSON.stringify({ type: 'answer', payload: answer }));
-    } else if (msg.type === 'ice') {
-      try { await pc.addIceCandidate(msg.payload); } catch {}
-    }
-  };
-  ws.onclose = () => {
-    setStatus('closed', 'err');
-    $('connect').disabled = !permission.checked;
-  };
-};
-
-$('fullscreen').onclick = () => {
-  if (document.fullscreenElement) document.exitFullscreen();
-  else video.requestFullscreen?.();
-};
-
-function send(obj) {
-  if (dc?.readyState === 'open') dc.send(JSON.stringify(obj));
-}
-
-video.addEventListener('mousemove', (e) => {
-  const r = video.getBoundingClientRect();
-  send({ type: 'mousemove',
-         x: (e.clientX - r.left) / r.width,
-         y: (e.clientY - r.top)  / r.height });
-});
-video.addEventListener('mousedown', (e) => send({ type: 'mousedown', button: e.button }));
-video.addEventListener('mouseup',   (e) => send({ type: 'mouseup',   button: e.button }));
-video.addEventListener('wheel', (e) => {
-  e.preventDefault();
-  send({ type: 'scroll', dx: e.deltaX, dy: e.deltaY });
-}, { passive: false });
-video.addEventListener('contextmenu', (e) => e.preventDefault());
-video.addEventListener('keydown', (e) => {
-  e.preventDefault();
-  send({ type: 'keydown', code: e.code, key: e.key });
-});
-video.addEventListener('keyup', (e) => {
-  e.preventDefault();
-  send({ type: 'keyup', code: e.code, key: e.key });
-});
+update();
 </script>
 </body>
 </html>
