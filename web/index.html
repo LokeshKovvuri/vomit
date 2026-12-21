@@ -1,86 +1,42 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1" />
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Start or join a screen sharing session.">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<title>vomit — remote desktop</title>
+<title>vomit — remote workspace</title>
 <style>
-  :root{
-    --bg:#0a0a0c; --bg2:#131318; --line:#23232c;
-    --fg:#e9e9ef; --mut:#8b8b96;
-    --accent:#7c5cff; --accent2:#00d4aa;
-    --radius:14px;
-  }
-  *{box-sizing:border-box;margin:0;padding:0}
-  html,body{height:100%}
-  body{
-    background:
-      radial-gradient(1200px 600px at 50% -10%, #1a1a2e 0%, transparent 60%),
-      var(--bg);
-    color:var(--fg);
-    font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
-    display:flex;align-items:center;justify-content:center;
-    min-height:100vh;padding:24px;
-  }
-  .card{
-    width:100%;max-width:480px;
-    background:var(--bg2);
-    border:1px solid var(--line);
-    border-radius:var(--radius);
-    padding:36px 32px;
-    box-shadow:0 20px 60px rgba(0,0,0,.5);
-  }
-  .logo{
-    font-size:34px;font-weight:800;letter-spacing:-1px;
-    background:linear-gradient(90deg,var(--accent),var(--accent2));
-    -webkit-background-clip:text;background-clip:text;color:transparent;
-    margin-bottom:6px;
-  }
-  .sub{color:var(--mut);font-size:13px;margin-bottom:28px}
-  .opt{
-    display:flex;align-items:center;gap:14px;
-    padding:16px 18px;margin-bottom:12px;
-    background:#18181f;border:1px solid var(--line);
-    border-radius:12px;text-decoration:none;color:var(--fg);
-    transition:.15s ease;
-  }
-  .opt:hover{
-    border-color:var(--accent);
-    background:#1c1c26;
-    transform:translateY(-1px);
-  }
-  .opt .ico{
-    width:40px;height:40px;flex:0 0 40px;
-    border-radius:10px;display:grid;place-items:center;
-    background:linear-gradient(135deg,var(--accent),var(--accent2));
-    font-size:20px;
-  }
-  .opt b{display:block;font-size:15px}
-  .opt span{display:block;color:var(--mut);font-size:12.5px;margin-top:2px}
-  .foot{margin-top:24px;padding-top:20px;border-top:1px solid var(--line);
-        color:var(--mut);font-size:12px;text-align:center}
-  code{background:#0f0f14;padding:2px 6px;border-radius:6px;color:var(--accent2);font-size:12px}
+:root{color-scheme:dark;--bg:#080d19;--surface:#121b2d;--line:#27344a;--text:#eef4ff;--muted:#a8b6cc;--accent:#a7a0ff;--mint:#61e4c2}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse 900px 600px at 75% 9%,#22284e77,transparent),var(--bg);color:var(--text);font:15px/1.6 system-ui,sans-serif}
+.shell{max-width:1180px;padding:0 clamp(18px,4vw,48px);margin:0 auto}
+header{display:flex;justify-content:space-between;align-items:center;padding:25px 0;border-bottom:1px solid var(--line);gap:12px}
+.logo{display:flex;align-items:center;gap:10px;font-size:23px;font-weight:800;letter-spacing:-.8px;color:var(--text);text-decoration:none}
+.logo img{width:37px;height:37px}.eyebrow{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--mint);font-weight:700}
+.badge{border:1px solid var(--line);color:var(--muted);border-radius:999px;padding:6px 12px;font-size:12px}
+main{display:grid;grid-template-columns:1.05fr .95fr;gap:clamp(24px,6vw,90px);align-items:center;padding:clamp(48px,9vw,110px) 0}
+h1{font-size:clamp(42px,6vw,76px);letter-spacing:-.065em;line-height:1.04;margin:14px 0 22px;max-width:650px}
+h1 span{color:var(--accent)}.intro{color:var(--muted);font-size:17px;max-width:390px;margin:0 0 30px}
+.notice{padding:13px 16px;border-left:3px solid var(--mint);background:#61e4c20b;color:var(--muted);font-size:13px;max-width:410px}
+.panel{padding:clamp(20px,3vw,32px);border:1px solid var(--line);border-radius:26px;background:linear-gradient(145deg,#1b2940,var(--surface));box-shadow:0 24px 60px #0005}
+.panel h2{font-size:24px;letter-spacing:-.7px;margin:4px 0 18px}
+.opt{display:grid;grid-template-columns:48px 1fr 18px;align-items:center;gap:14px;padding:16px;border:1px solid var(--line);border-radius:16px;background:#111a2b;text-decoration:none;color:var(--text);margin:12px 0;transition:background .15s,border .15s,transform .15s}
+.opt:hover,.opt:focus-visible{background:#242f49;border-color:var(--accent);transform:translateY(-2px)}.opt:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+.ico{display:grid;place-items:center;width:48px;height:48px;border-radius:13px;background:#a7a0ff24;color:var(--accent)}.ico.mint{background:#61e4c21b;color:var(--mint)}.ico svg{width:25px;height:25px}
+.opt b{display:block;font-size:16px}.opt small{display:block;color:var(--muted);font-size:13px;line-height:1.5}.arrow{color:var(--muted);font-size:22px}
+.details{border-top:1px solid var(--line);margin-top:22px;padding-top:18px;font-size:12px;color:var(--muted)}
+code{display:block;overflow-wrap:anywhere;margin-top:9px;border-radius:8px;background:var(--bg);color:var(--mint);padding:10px;font-size:12px}
+footer{border-top:1px solid var(--line);font-size:12px;color:var(--muted);padding:20px 0 30px}
+@media(max-width:760px){main{grid-template-columns:1fr;gap:28px;padding:35px 0}h1{font-size:clamp(40px,10vw,66px)}header{padding:18px 0}.panel{border-radius:20px}.intro{font-size:16px}.badge{font-size:11px;padding:5px 9px}.opt{padding:12px;gap:10px;grid-template-columns:40px 1fr 14px}.ico{width:40px;height:40px}.logo{font-size:20px}.logo img{width:32px;height:32px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
-<body>
-  <div class="card">
-    <div class="logo">vomit</div>
-    <div class="sub">Self-hosted remote desktop — share, view, control.</div>
-
-    <a class="opt" href="/agent.html">
-      <div class="ico">🖥️</div>
-      <div><b>Share my screen</b><span>Start a session as the agent</span></div>
-    </a>
-
-    <a class="opt" href="/viewer.html">
-      <div class="ico">🎛️</div>
-      <div><b>View &amp; control</b><span>Join a session as the operator</span></div>
-    </a>
-
-    <div class="foot">
-      Native agent: <code>python agent/agent.py --session &lt;id&gt;</code>
-    </div>
-  </div>
-</body>
-</html>
+<body><div class="shell">
+<header><a class="logo" href="/"><img src="/favicon.svg" alt="">vomit</a><span class="badge">Remote desktop MVP</span></header>
+<main>
+<section><div class="eyebrow">Your remote workspace</div><h1>Connect across <span>screens.</span></h1><p class="intro">Share a browser screen or join an existing remote desktop session from your device.</p><aside class="notice">Only share a screen or connect to a device when you have the owner's permission. Keep session links private.</aside></section>
+<section class="panel" aria-labelledby="session-heading"><div class="eyebrow">Get started</div><h2 id="session-heading">Choose a session</h2>
+<a class="opt" href="/agent.html"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4m-3-9 3-3 3 3"/></svg></span><span><b>Share my screen</b><small>Start a browser sharing session.</small></span><span class="arrow" aria-hidden="true">›</span></a>
+<a class="opt" href="/viewer.html"><span class="ico mint"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10m-7 4h4m-2 0v5"/></svg></span><span><b>Join as viewer</b><small>Enter an existing session ID.</small></span><span class="arrow" aria-hidden="true">›</span></a>
+<div class="details">Native agent command<code>python agent/agent.py --session &lt;id&gt;</code></div></section>
+</main><footer>Self-hosted WebRTC remote desktop · Browser sharing requires screen-capture permission.</footer></div></body></html>
