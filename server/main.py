@@ -2,6 +2,8 @@ import asyncio
 import json
 import logging
 import os
+import re
+from urllib.parse import urlsplit
 from pathlib import Path
 from typing import Dict
 
@@ -29,6 +31,7 @@ NO_CACHE = {
     "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
     "Pragma": "no-cache",
     "Expires": "0",
+    "Referrer-Policy": "no-referrer",
 }
 
 
@@ -136,6 +139,86 @@ async def ws_endpoint(ws: WebSocket, session: str = Query(...), role: str = Quer
         log.exception("ws error: %s", e)
     finally:
         await hub.unregister(session, role)
+
+# Separate, view-only browser room. The existing legacy native endpoint is
+# deliberately unchanged. Browser tokens are sent in a first message, not URLs.
+BROWSER_ROOM = re.compile(r"web-[0-9a-f]{32}")
+browser_rooms: Dict[str, Dict[str, WebSocket]] = {}
+browser_lock = asyncio.Lock()
+
+@app.websocket("/browser-session")
+async def browser_session(ws: WebSocket):
+    origin = urlsplit(ws.headers.get("origin", ""))
+    host = ws.headers.get("host", "").lower()
+    if origin.netloc.lower() != host or origin.scheme not in ("http", "https"):
+        await ws.close(code=1008)
+        return
+    await ws.accept()
+    room = role = None
+    registered = False
+    try:
+        raw = await asyncio.wait_for(ws.receive_text(), timeout=10)
+        if len(raw) > 512:
+            await ws.close(code=1008)
+            return
+        msg = json.loads(raw)
+        if not isinstance(msg, dict):
+            await ws.close(code=1008)
+            return
+        room, role = msg.get("room"), msg.get("role")
+        if msg.get("type") != "join" or not isinstance(room, str) or not BROWSER_ROOM.fullmatch(room) or role not in ("agent", "viewer"):
+            await ws.close(code=1008)
+            return
+        async with browser_lock:
+            peers = browser_rooms.setdefault(room, {})
+            if role in peers:
+                await ws.close(code=1008, reason="Room already occupied")
+                return
+            peers[role] = ws
+            registered = True
+            await ws.send_json({"type": "waiting"})
+            if len(peers) == 2:
+                await peers["viewer"].send_json({"type": "ready"})
+                await peers["agent"].send_json({"type": "ready"})
+        while True:
+            raw = await ws.receive_text()
+            if len(raw) > 65536:
+                await ws.close(code=1009)
+                break
+            msg = json.loads(raw)
+            if not isinstance(msg, dict):
+                continue
+            kind = msg.get("type")
+            if kind not in ({"offer","ice"} if role == "agent" else {"answer","ice"}):
+                continue
+            payload = msg.get("payload")
+            if not isinstance(payload, dict):
+                continue
+            async with browser_lock:
+                peers = browser_rooms.get(room, {})
+                if peers.get(role) is not ws:
+                    break
+                target = peers.get("viewer" if role == "agent" else "agent")
+                if target:
+                    await target.send_json({"type": kind, "payload": payload})
+    except (WebSocketDisconnect, asyncio.TimeoutError, json.JSONDecodeError, RuntimeError):
+        pass
+    finally:
+        if registered:
+            async with browser_lock:
+                peers = browser_rooms.get(room, {})
+                if peers.get(role) is ws:
+                    browser_rooms.pop(room, None)
+                    other = peers.get("viewer" if role == "agent" else "agent")
+                    if other:
+                        try:
+                            await other.close(code=1000, reason="Session ended")
+                        except RuntimeError:
+                            pass
+        try:
+            await ws.close()
+        except RuntimeError:
+            pass
 
 
 if __name__ == "__main__":

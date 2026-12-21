@@ -38,7 +38,7 @@ video{width:100%;aspect-ratio:16/9;object-fit:contain;background:#080d19;border-
     <a class="logo" href="/"><img src="/favicon.svg" alt="">vomit</a>
     <div class="tag">browser agent</div>
   </header>
-  <section class="heading"><div class="eyebrow">Screen sharing</div><h1>Share your workspace.</h1><p class="summary">Generate a viewer link and choose the screen you want to share when your browser asks for permission.</p></section>
+  <section class="heading"><div class="eyebrow">Screen sharing</div><h1>Share your screen.</h1><p class="summary">Invite one trusted viewer, then explicitly choose the screen your browser can share. The browser session is view-only.</p></section>
 
   <div class="grid">
     <div class="panel">
@@ -56,7 +56,7 @@ video{width:100%;aspect-ratio:16/9;object-fit:contain;background:#080d19;border-
           <span id="status">idle</span>
         </div>
       </div>
-      <p class="note">Send the viewer link only to someone you trust. Use Stop sharing or the browser's sharing control whenever you want to end the session.</p>
+      <p class="note">Send the private viewer link only to someone you trust. This is a temporary bearer link, not account authentication. Use Stop sharing or the browser's sharing control whenever you want to end the session.</p>
     </div>
 
     <div class="panel">
@@ -69,124 +69,87 @@ video{width:100%;aspect-ratio:16/9;object-fit:contain;background:#080d19;border-
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
-const $ = (id) => document.getElementById(id);
-const statusEl = $('status'), dotEl = $('dot'), toastEl = $('toast');
-
-const params = new URLSearchParams(location.search);
-const requestedSession = params.get('session');
-const sessionId = requestedSession && /^[A-Za-z0-9_-]{1,128}$/.test(requestedSession) ? requestedSession : crypto.randomUUID().slice(0,8);
-$('sid').textContent = sessionId;
-document.title = 'vomit agent — ' + sessionId;
-
-function setStatus(text, kind) {
-  statusEl.textContent = text;
-  dotEl.className = 'dot' + (kind ? ' ' + kind : '');
+const $ = id => document.getElementById(id);
+let sessionId, stream, pc, ws, pending = false, generation = 0;
+let queuedIce = [], offerSent = false, connectionTimer;
+const consent = $('consent');
+function rotateRoom() {
+  sessionId = 'web-' + Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+  $('sid').textContent=sessionId;
+}
+rotateRoom();
+function status(text, kind='') {
+  $('status').textContent=text; $('dot').className='dot'+(kind?' '+kind:'');
 }
 function toast(msg) {
-  toastEl.textContent = msg;
-  toastEl.classList.add('show');
-  clearTimeout(toast._t);
-  toast._t = setTimeout(() => toastEl.classList.remove('show'), 2000);
+  $('toast').textContent=msg; $('toast').classList.add('show');
+  clearTimeout(toast.timer); toast.timer=setTimeout(()=>$('toast').classList.remove('show'),2200);
 }
-
-let iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
-fetch('/config').then(r => r.json()).then(cfg => {
-  if (cfg.iceServers) iceServers = cfg.iceServers;
-}).catch(() => {});
-
-$('copy').onclick = async () => {
-  const url = `${location.origin}/viewer.html?session=${sessionId}`;
-  try {
-    await navigator.clipboard.writeText(url);
-    toast('Viewer link copied');
-  } catch {
-    toast('Copy unavailable; share the session ID with your trusted viewer.');
-  }
-};
-
-const pc = new RTCPeerConnection({ iceServers });
-let ws, dataChannel, sharing = false, pending = false;
-const consent = $('consent');
-function updateButtons() {
-  $('start').disabled = sharing || pending || !consent.checked;
-  $('stop').disabled = !sharing;
-  consent.disabled = sharing || pending;
+function update() {
+  $('start').disabled=!!stream||pending||!consent.checked;
+  $('stop').disabled=!stream;
+  consent.disabled=!!stream||pending;
 }
-consent.onchange = updateButtons;
-updateButtons();
-$('stop').onclick = () => {
-  if (!sharing) return;
-  const local = $('preview').srcObject;
-  local?.getTracks().forEach(track => track.stop());
-  $('preview').srcObject = null;
-  ws?.close();
-  pc.close();
-  location.reload();
-};
-
-pc.ondatachannel = (e) => {
-  dataChannel = e.channel;
-  dataChannel.onmessage = (ev) => {
-    try { console.log('input', JSON.parse(ev.data)); } catch {}
-  };
-};
-
-pc.onicecandidate = (e) => {
-  if (e.candidate && ws?.readyState === 1) {
-    ws.send(JSON.stringify({ type: 'ice', payload: e.candidate }));
-  }
-};
-
-pc.onconnectionstatechange = () => {
-  if (pc.connectionState === 'connected') setStatus('connected', 'live');
-  if (pc.connectionState === 'failed') setStatus('connection failed', 'err');
-  if (pc.connectionState === 'disconnected') setStatus('disconnected', 'err');
-};
-
-$('start').onclick = async () => {
-  if (sharing || pending || !consent.checked) return;
-  pending=true;
-  updateButtons();
+consent.onchange=update;update();
+$('copy').onclick=async()=>{
   try {
-    const stream = await navigator.mediaDevices.getDisplayMedia({
-      video: { frameRate: 30 }, audio: false
-    });
-    $('preview').srcObject = stream;
-    stream.getTracks().forEach(t => pc.addTrack(t, stream));
-    stream.getVideoTracks()[0].onended = () => location.reload();
-    sharing = true;
-    pending = false;
-    updateButtons();
-    $('start').textContent = 'Sharing…';
-    setStatus('connecting…', 'wait');
-
-    const wsProto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    ws = new WebSocket(`${wsProto}//${location.host}/ws?session=${sessionId}&role=agent`);
-
-    ws.onopen = async () => {
-      setStatus('waiting for viewer…', 'wait');
-      pc.createDataChannel('input');
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-      ws.send(JSON.stringify({ type: 'offer', payload: offer }));
+    await navigator.clipboard.writeText(location.origin+'/viewer.html#session='+sessionId);
+    toast('Private viewer link copied');
+  } catch {toast('Copy unavailable; send the session ID only to your trusted viewer.');}
+};
+function finish(text='Sharing stopped',kind='') {
+  generation++;clearTimeout(connectionTimer);
+  const oldStream=stream,oldPc=pc,oldWs=ws;
+  stream=pc=ws=null;pending=false;queuedIce=[];offerSent=false;
+  if(oldStream) oldStream.getTracks().forEach(t=>{t.onended=null;t.stop();});
+  $('preview').srcObject=null;
+  if(oldPc){oldPc.onconnectionstatechange=null;oldPc.close();}
+  if(oldWs){oldWs.onclose=null;oldWs.close();}
+  consent.checked=false;rotateRoom();status(text,kind);update();
+}
+$('stop').onclick=()=>finish();
+window.addEventListener('pagehide',()=>{stream?.getTracks().forEach(t=>t.stop());pc?.close();ws?.close();});
+const config=fetch('/config').then(r=>r.ok?r.json():{}).catch(()=>({}));
+$('start').onclick=async()=>{
+  if (stream||pending||!consent.checked) return;
+  if(!navigator.mediaDevices?.getDisplayMedia){status('Screen sharing unavailable on this browser','err');return;}
+  pending=true;update();status('Choose a screen…','wait');
+  const attempt=++generation;
+  try{
+    const capture=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:30},audio:false});
+    if(attempt!==generation){capture.getTracks().forEach(t=>t.stop());return;}
+    stream=capture;pending=false;update();
+    $('preview').srcObject=stream;
+    stream.getVideoTracks().forEach(t=>t.onended=()=>finish('Screen sharing ended'));
+    const cfg=await config;
+    if(attempt!==generation)return;
+    pc=new RTCPeerConnection({iceServers:cfg.iceServers||[]});
+    stream.getTracks().forEach(t=>pc.addTrack(t,stream));
+    pc.onicecandidate=e=>{if(e.candidate&&ws?.readyState===1)ws.send(JSON.stringify({type:'ice',payload:e.candidate}));};
+    pc.onconnectionstatechange=()=>{
+      if(pc?.connectionState==='connected'){clearTimeout(connectionTimer);status('Viewer connected','live');}
+      if(['failed','disconnected'].includes(pc?.connectionState))finish('Connection lost; sharing stopped','err');
     };
-
-    ws.onmessage = async (ev) => {
-      const msg = JSON.parse(ev.data);
-      if (msg.type === 'answer') {
+    ws=new WebSocket((location.protocol==='https:'?'wss:':'ws:')+'//'+location.host+'/browser-session');
+    ws.onopen=()=>{ws.send(JSON.stringify({type:'join',role:'agent',room:sessionId}));status('Waiting for viewer…','wait');connectionTimer=setTimeout(()=>{if(attempt===generation&&!offerSent)finish('No viewer joined; sharing stopped','err');},300000);};
+    ws.onclose=()=>{if(attempt===generation)finish('Viewer or signaling disconnected; sharing stopped','err');};
+    let queue=Promise.resolve();
+    ws.onmessage=ev=>{queue=queue.then(async()=>{
+      if(attempt!==generation)return;
+      const msg=JSON.parse(ev.data);
+      if(msg.type==='ready'&&!offerSent){
+        offerSent=true;status('Connecting to viewer…','wait');clearTimeout(connectionTimer);connectionTimer=setTimeout(()=>{if(attempt===generation&&pc?.connectionState!=='connected')finish('Could not connect in time; sharing stopped','err');},30000);const offer=await pc.createOffer();await pc.setLocalDescription(offer);
+        if(attempt===generation)ws.send(JSON.stringify({type:'offer',payload:pc.localDescription}));
+      } else if(msg.type==='answer'){
         await pc.setRemoteDescription(msg.payload);
-      } else if (msg.type === 'ice') {
-        try { await pc.addIceCandidate(msg.payload); } catch {}
+        for(const candidate of queuedIce)await pc.addIceCandidate(candidate);
+        queuedIce=[];
+      } else if(msg.type==='ice'){
+        if(pc.remoteDescription)await pc.addIceCandidate(msg.payload);else queuedIce.push(msg.payload);
       }
-    };
-
-    ws.onclose = () => setStatus('signaling closed', 'err');
-  } catch (err) {
-    pending=false;
-    if (sharing) { $('stop').click(); return; }
-    updateButtons();
-    setStatus('Sharing not started', 'err');
-    console.error(err);
+    }).catch(()=>{if(attempt===generation)finish('Unable to connect; sharing stopped','err');});};
+  }catch{
+    if(attempt===generation)finish('Sharing not started or permission denied','err');
   }
 };
 </script>
