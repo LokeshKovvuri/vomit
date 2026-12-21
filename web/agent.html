@@ -6,95 +6,64 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <title>vomit — agent</title>
 <style>
-  :root{
-    --bg:#0a0a0c; --bg2:#131318; --line:#23232c;
-    --fg:#e9e9ef; --mut:#8b8b96;
-    --accent:#7c5cff; --accent2:#00d4aa; --danger:#ff5566;
-    --radius:14px;
-  }
-  *{box-sizing:border-box;margin:0;padding:0}
-  body{background:var(--bg);color:var(--fg);
-       font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
-       min-height:100vh;padding:28px}
-  .wrap{max-width:1000px;margin:0 auto}
-  header{display:flex;align-items:center;gap:14px;margin-bottom:24px}
-  .logo{font-size:22px;font-weight:800;letter-spacing:-.5px;
-        background:linear-gradient(90deg,var(--accent),var(--accent2));
-        -webkit-background-clip:text;background-clip:text;color:transparent}
-  .tag{color:var(--mut);font-size:12px;border:1px solid var(--line);
-       padding:3px 8px;border-radius:20px}
-  .grid{display:grid;grid-template-columns:1fr;gap:16px}
-  .panel{background:var(--bg2);border:1px solid var(--line);
-         border-radius:var(--radius);padding:20px}
-  .row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-  .row+.row{margin-top:12px}
-  .sid{
-    font-family:ui-monospace,Menlo,monospace;font-size:14px;
-    background:#0f0f14;border:1px solid var(--line);
-    padding:8px 12px;border-radius:8px;color:var(--accent2);
-    user-select:all;
-  }
-  button{
-    font:inherit;cursor:pointer;border:1px solid var(--line);
-    background:#18181f;color:var(--fg);
-    padding:10px 16px;border-radius:10px;transition:.15s;
-  }
-  button:hover{background:#1f1f2a;border-color:var(--accent)}
-  button:disabled{opacity:.5;cursor:not-allowed}
-  button.primary{background:linear-gradient(135deg,var(--accent),#5a3fd6);
-                 border-color:transparent;font-weight:600}
-  button.primary:hover{filter:brightness(1.1)}
-  .status{
-    display:inline-flex;align-items:center;gap:8px;
-    font-size:13px;color:var(--mut);
-  }
-  .dot{width:8px;height:8px;border-radius:50%;background:var(--mut);
-       transition:.2s}
-  .dot.live{background:var(--accent2);box-shadow:0 0 10px var(--accent2)}
-  .dot.wait{background:#ffb020;box-shadow:0 0 10px #ffb020}
-  .dot.err{background:var(--danger);box-shadow:0 0 10px var(--danger)}
-  video{width:100%;aspect-ratio:16/9;background:#000;border-radius:12px;
-        border:1px solid var(--line);display:block;margin-top:14px}
-  .label{color:var(--mut);font-size:12px;text-transform:uppercase;
-         letter-spacing:.5px;margin-bottom:8px}
-  .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);
-         background:#18181f;border:1px solid var(--accent);
-         padding:12px 20px;border-radius:10px;font-size:13px;
-         opacity:0;pointer-events:none;transition:.25s}
-  .toast.show{opacity:1}
+:root{color-scheme:dark;--bg:#080d19;--bg2:#121b2d;--line:#29374d;--fg:#eef4ff;--mut:#a8b6cc;--accent:#a7a0ff;--accent2:#61e4c2;--danger:#ff8796;--radius:20px}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse 900px 600px at 75% 9%,#22284e66,transparent),var(--bg);color:var(--fg);font:15px/1.6 system-ui,sans-serif;min-height:100vh}
+.wrap{max-width:1180px;margin:auto;padding:0 clamp(16px,4vw,48px) 32px}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:23px 0;border-bottom:1px solid var(--line)}
+.logo{display:flex;align-items:center;gap:10px;font-size:23px;font-weight:800;letter-spacing:-.8px;color:var(--fg);text-decoration:none}.logo img{width:36px;height:36px}
+.tag{color:var(--mut);font-size:12px;border:1px solid var(--line);padding:4px 10px;border-radius:999px}
+.spacer{flex:1}.status{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--mut)}.dot{width:8px;height:8px;border-radius:50%;background:var(--mut);flex-shrink:0}.dot.live{background:var(--accent2)}.dot.wait{background:#ffd18a}.dot.err{background:var(--danger)}
+.eyebrow,.label{color:var(--accent2);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.7px}h1{font-size:clamp(32px,5vw,50px);letter-spacing:-.045em;line-height:1.1;margin:6px 0 10px}.summary{color:var(--mut);margin:0;max-width:600px}
+.heading{padding:32px 0 26px}
+.panel{background:linear-gradient(145deg,#18263b,var(--bg2));border:1px solid var(--line);border-radius:var(--radius);padding:clamp(15px,3vw,25px);min-width:0;box-shadow:0 20px 55px #0003}
+.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.row+.row{margin-top:12px}
+button,input{font:inherit;min-height:44px;border:1px solid var(--line);border-radius:10px}.primary{background:#a7a0ff;color:#14152b;font-weight:750;border-color:#a7a0ff}
+button{cursor:pointer;padding:10px 15px;background:#1b2940;color:var(--fg)}button:hover{border-color:var(--accent)}button:disabled{opacity:.55;cursor:not-allowed}button:focus-visible,input:focus-visible,a:focus-visible,video:focus-visible{outline:2px solid var(--accent2);outline-offset:3px}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#17243a;border:1px solid var(--accent);padding:11px 16px;border-radius:12px;font-size:13px;max-width:calc(100% - 32px);opacity:0;pointer-events:none;transition:.2s}.toast.show{opacity:1}
+.note{color:var(--mut);font-size:13px;margin:14px 0 0}
+@media(max-width:600px){header{padding:15px 0;gap:9px}.logo{font-size:20px}.logo img{width:30px;height:30px}.heading{padding:24px 0 20px}.tag{font-size:11px;padding:3px 8px}.status{font-size:12px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.grid{display:grid;grid-template-columns:minmax(0,310px) minmax(0,1fr);gap:18px;align-items:start}.label{margin-bottom:12px}
+.sid{font-family:ui-monospace,Menlo,monospace;font-size:16px;background:#080d19;border:1px solid var(--line);padding:11px 12px;border-radius:10px;color:var(--accent2);user-select:all;overflow-wrap:anywhere;width:100%}
+video{width:100%;aspect-ratio:16/9;object-fit:contain;background:#080d19;border-radius:12px;border:1px solid var(--line);display:block;margin-top:14px}
+.panel h2{font-size:19px;letter-spacing:-.4px;margin:3px 0 18px}.panel .row button{width:100%}
+@media(max-width:760px){.grid{grid-template-columns:1fr}.panel .row button{width:auto;flex:1;min-width:132px}}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <div class="logo">vomit</div>
+    <a class="logo" href="/"><img src="/favicon.svg" alt="">vomit</a>
     <div class="tag">browser agent</div>
   </header>
+  <section class="heading"><div class="eyebrow">Screen sharing</div><h1>Share your workspace.</h1><p class="summary">Generate a viewer link and choose the screen you want to share when your browser asks for permission.</p></section>
 
   <div class="grid">
     <div class="panel">
-      <div class="label">Session</div>
+      <div class="label">Session</div><h2>Sharing controls</h2>
       <div class="row">
         <div class="sid" id="sid">—</div>
         <button id="copy">Copy viewer link</button>
       </div>
       <div class="row">
         <button id="start" class="primary">Start sharing</button>
-        <div class="status">
+        <div class="status" role="status" aria-live="polite">
           <span class="dot" id="dot"></span>
           <span id="status">idle</span>
         </div>
       </div>
+      <p class="note">Send the viewer link only to someone you trust. Use the browser's stop sharing control when finished.</p>
     </div>
 
     <div class="panel">
-      <div class="label">Preview</div>
+      <div class="label">Preview</div><h2>Screen preview</h2>
       <video id="preview" autoplay muted playsinline></video>
     </div>
   </div>
 </div>
 
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
 const $ = (id) => document.getElementById(id);
