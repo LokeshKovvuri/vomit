@@ -19,7 +19,12 @@ with sync_playwright() as playwright:
         assert page.get_by_role("heading", name="Choose a session").is_visible()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.get_by_role("link", name="Share my screen").click()
+        assert page.get_by_role("button", name="Start sharing").is_disabled()
+        assert page.get_by_role("button", name="Stop sharing").is_disabled()
+        page.get_by_role("checkbox").check()
         assert page.get_by_role("button", name="Start sharing").is_enabled()
+        page.get_by_role("checkbox").uncheck()
+        assert page.get_by_role("button", name="Start sharing").is_disabled()
         assert len(page.locator("#sid").inner_text()) == 8
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         assert page.get_by_role("link", name="vomit").is_visible()
@@ -27,8 +32,13 @@ with sync_playwright() as playwright:
         page.get_by_role("link", name="Join as viewer").click()
         assert page.get_by_role("textbox", name="Session ID").is_visible()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert page.get_by_role("button", name="Connect").is_disabled()
+        page.get_by_role("checkbox").check()
         page.get_by_role("button", name="Connect").click()
         assert page.locator("#toast").inner_text() == "Enter a session ID"
+        page.get_by_role("textbox",name="Session ID").fill("invalid&role=agent")
+        page.get_by_role("button",name="Connect").click()
+        assert "valid session ID" in page.locator("#toast").inner_text()
         page.goto(BASE + "/viewer.html?session=sample")
         assert page.locator("#sid").input_value() == "sample"
         assert not errors, errors
